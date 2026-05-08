@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<style>
+body{
+  margin:0;
+  overflow:hidden;
+  background:black;
+}
+
+video, canvas{
+  position:absolute;
+  top:0;
+  left:0;
+  width:100vw;
+  height:100vh;
+  object-fit:cover;
+}
+
+#startBtn{
+  position:absolute;
+  z-index:1000;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  padding:20px 40px;
+  font-size:24px;
+}
+</style>
+</head>
+
+<body>
+
+<button id="startBtn">START</button>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<script>
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const startBtn = document.getElementById("startBtn");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let handResults = null;
+
+const hands = new Hands({
+  locateFile: (file) =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+  maxNumHands: 2,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.7,
+  minTrackingConfidence: 0.7
+});
+
+hands.onResults((results)=>{
+  handResults = results;
+});
+
+let camera;
+
+async function startCamera(){
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: "user" },
+    audio: false
+  });
+
+  video.srcObject = stream;
+
+  await video.play();
+
+  camera = new Camera(video, {
+    onFrame: async () => {
+      await hands.send({image: video});
+    },
+    width: 1280,
+    height: 720
+  });
+
+  camera.start();
+
+  startBtn.style.display = "none";
+  draw();
+}
+
+startBtn.addEventListener("click", startCamera);
+
+function draw(){
+  requestAnimationFrame(draw);
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if(!handResults || !handResults.multiHandLandmarks) return;
+
+  const handsData = handResults.multiHandLandmarks;
+
+  for(let hand of handsData){
+    for(let p of hand){
+
+      const x = canvas.width - p.x * canvas.width;
+      const y = p.y * canvas.height;
+
+      ctx.beginPath();
+      ctx.arc(x,y,6,0,Math.PI*2);
+      ctx.fillStyle = "cyan";
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = "cyan";
+      ctx.fill();
+    }
+  }
+
+  if(handsData.length >= 2){
+
+    const tips = [8,12,16,20];
+
+    for(let i=0;i<tips.length;i++){
+
+      const A = handsData[0][tips[i]];
+      const B = handsData[1][tips[i]];
+
+      const x1 = canvas.width - A.x * canvas.width;
+      const y1 = A.y * canvas.height;
+
+      const x2 = canvas.width - B.x * canvas.width;
+      const y2 = B.y * canvas.height;
+
+      ctx.beginPath();
+      ctx.moveTo(x1,y1);
+      ctx.lineTo(x2,y2);
+
+      ctx.strokeStyle = "magenta";
+      ctx.lineWidth = 3;
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = "cyan";
+      ctx.stroke();
+    }
+  }
+}
+
+</script>
+
+</body>
+</html>
